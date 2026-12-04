@@ -15,7 +15,10 @@ jobs:
         uses: hustcer/setup-moonbit@v1
         with:
           # 固定工具链：moonbitlang/x 0.5.6 与更新的工具链存在 API 漂移。
+          # version 与 core-version 必须同时固定，否则 setup 会拿 latest core
+          # 与固定版 moonc 混用，导致 lexscan 等核心库 API 错配。
           version: 0.10.20+65efd5b93
+          core-version: 0.10.20+65efd5b93
 
       # runner 上缓存的注册表索引可能落后。
       - name: Refresh registry index
