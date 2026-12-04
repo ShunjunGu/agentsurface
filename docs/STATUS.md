@@ -43,6 +43,13 @@
 - `.github/workflows/ci.yml`：`moon update` → `--deny-warn` → `test` → native build → 三种退出码 → SARIF/JSON 校验 → graph 非空；
 - `examples/acme-agent/`：可运行示例项目 + `examples/reports/` 预生成报告。
 
+## 仓库与 CI
+
+- 远端：`https://github.com/ShunjunGu/agentsurface`（public）
+- 默认分支：`main`
+- 提交：14 个
+- CI：GitHub Actions **全绿**（`moon update` → `--deny-warn` → `test` → native build → 0/1/2 退出码 → SARIF/JSON 校验 → graph 非空）
+
 ## 环境事实（排错用）
 
 - 工具链：`moon 0.1.20261104 (940aa18)`、`moonc v0.10.20+65efd5b93`；
@@ -58,8 +65,6 @@
 
 | 项 | 原因 |
 | --- | --- |
-| `git commit` / `push` | 全局规则：未获明确指令不自动提交 |
-| 创建远端仓库 `github.com/ShunjunGu/agentsurface` | 当前无 remote；`moon.mod` 中的 repository 是占位 |
 | `moon publish` 发布 mooncakes | 需要注册表登录/token |
 | 12 月赛报名表 | 需要赛事群/飞书入口与账号 |
 | 确认 12 月截止日期 | 官方未公开 |
@@ -84,9 +89,9 @@
 | 官方要求 | 状态 |
 | --- | --- |
 | MoonBit 为主 | ✅ 全部实现为 MoonBit |
-| 公开仓库 | ⏳ 待用户创建 remote 并 push |
+| 公开仓库 | ✅ `github.com/ShunjunGu/agentsurface` |
 | 可运行（README/示例/测试） | ✅ README + examples + 35 测试 |
-| CI 覆盖 check/build/test | ✅ `.github/workflows/ci.yml` |
+| CI 覆盖 check/build/test | ✅ GitHub Actions 全绿 |
 | 发布 mooncakes.io | ⏳ 待用户执行 `moon publish` |
 | OSI 许可证 | ✅ Apache-2.0 |
 | ≥10 个有效 commit | ⏳ 待用户按批次提交 |
