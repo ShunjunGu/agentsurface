@@ -1,0 +1,107 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ShunjunGu/agentsurface/model"
+
+// Values
+pub fn capability_equal(Capability, Capability) -> Bool
+
+pub fn capability_id(Capability) -> String
+
+pub fn component_kind_id(ComponentKind) -> String
+
+pub fn confidence_id(Confidence) -> String
+
+pub fn decision_id(Decision) -> String
+
+pub fn has_capability(Array[CapabilityFact], String, Capability) -> Bool
+
+pub fn severity_id(Severity) -> String
+
+pub fn severity_rank(Severity) -> Int32
+
+// Errors
+
+// Types and methods
+pub(all) enum Capability {
+  FsRead
+  FsWrite
+  NetEgress
+  ShellExec
+  SecretsRead
+  DbQuery
+  BrowserControl
+  Clipboard
+  ProcessSpawn
+  ModelCall
+  Unknown(String)
+}
+
+pub(all) struct CapabilityFact {
+  component_id : String
+  capability : Capability
+  confidence : Confidence
+  evidence : String
+  source : String
+}
+
+pub(all) struct Component {
+  id : String
+  kind : ComponentKind
+  name : String
+  source : String
+}
+
+pub(all) enum ComponentKind {
+  McpServer
+  Tool
+  Skill
+  Settings
+  Script
+}
+
+pub(all) enum Confidence {
+  Explicit
+  Inferred
+  Unknown
+}
+
+pub(all) enum Decision {
+  Allow
+  Deny
+  Ask
+}
+
+pub(all) struct Finding {
+  rule_id : String
+  severity : Severity
+  component_id : String
+  message : String
+  evidence : String
+  remediation : String
+}
+
+pub(all) struct PolicyRule {
+  capability : Capability
+  decision : Decision
+  reason : String
+}
+
+pub(all) struct Report {
+  project_root : String
+  components : Array[Component]
+  facts : Array[CapabilityFact]
+  findings : Array[Finding]
+  policy : Array[PolicyRule]
+  unknowns : Array[String]
+}
+
+pub(all) enum Severity {
+  Info
+  Low
+  Medium
+  High
+  Critical
+}
+
+// Type aliases
+
+// Traits
