@@ -1,0 +1,6 @@
+import {
+  "ShunjunGu/agentsurface" @lib,
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")
