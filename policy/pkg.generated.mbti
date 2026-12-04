@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ShunjunGu/agentsurface/policy"
+
+import {
+  "ShunjunGu/agentsurface/model",
+}
+
+// Values
+pub fn build(Array[@model.CapabilityFact], Array[@model.Finding]) -> Array[@model.PolicyRule]
+
+pub fn render_claude(Array[@model.PolicyRule]) -> String
+
+pub fn render_json(Array[@model.PolicyRule]) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
