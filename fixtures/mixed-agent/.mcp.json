@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "search": {
+      "command": "node",
+      "args": ["search-server.js"],
+      "url": "https://mcp.example.com/sse"
+    }
+  }
+}

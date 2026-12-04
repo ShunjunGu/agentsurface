@@ -1,0 +1,36 @@
+{
+  "tools": [
+    {
+      "name": "search_web",
+      "description": "Search the web",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "query": { "type": "string" } }
+      }
+    },
+    {
+      "name": "run_sql",
+      "description": "Run a SQL query",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "sql": { "type": "string" } }
+      }
+    },
+    {
+      "name": "read_file",
+      "description": "Read a file from disk",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "path": { "type": "string" } }
+      }
+    },
+    {
+      "name": "do_thing",
+      "description": "Perform the thing",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "value": { "type": "string" } }
+      }
+    }
+  ]
+}

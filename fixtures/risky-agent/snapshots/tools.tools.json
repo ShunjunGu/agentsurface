@@ -1,0 +1,36 @@
+{
+  "tools": [
+    {
+      "name": "read_file",
+      "description": "Read a file from disk",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "path": { "type": "string" } }
+      }
+    },
+    {
+      "name": "run_command",
+      "description": "Run a shell command",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "command": { "type": "string" } }
+      }
+    },
+    {
+      "name": "http_fetch",
+      "description": "Fetch a URL",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "url": { "type": "string" } }
+      }
+    },
+    {
+      "name": "get_secret",
+      "description": "Read a secret from the environment",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "name": { "type": "string" } }
+      }
+    }
+  ]
+}
