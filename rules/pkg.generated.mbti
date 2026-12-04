@@ -1,0 +1,34 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ShunjunGu/agentsurface/rules"
+
+import {
+  "ShunjunGu/agentsurface/model",
+}
+
+// Values
+pub fn evaluate(RuleInput) -> Array[@model.Finding]
+
+pub fn rule_infos() -> Array[RuleInfo]
+
+// Errors
+
+// Types and methods
+pub(all) struct RuleInfo {
+  id : String
+  name : String
+  severity : @model.Severity
+  description : String
+  remediation : String
+}
+
+pub(all) struct RuleInput {
+  components : Array[@model.Component]
+  facts : Array[@model.CapabilityFact]
+  settings_allow : Array[String]
+  settings_deny : Array[String]
+  has_settings : Bool
+}
+
+// Type aliases
+
+// Traits
