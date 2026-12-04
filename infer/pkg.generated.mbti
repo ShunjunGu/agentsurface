@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ShunjunGu/agentsurface/infer"
+
+import {
+  "ShunjunGu/agentsurface/model",
+  "ShunjunGu/agentsurface/parse",
+}
+
+// Values
+pub fn infer_script(@parse.ScriptSpec, String) -> Array[@model.CapabilityFact]
+
+pub fn infer_server(@parse.McpServerSpec, String) -> Array[@model.CapabilityFact]
+
+pub fn infer_settings(@parse.SettingsSpec, String) -> Array[@model.CapabilityFact]
+
+pub fn infer_skill(@parse.SkillSpec, String) -> Array[@model.CapabilityFact]
+
+pub fn infer_tool(@parse.ToolSpec, String) -> Array[@model.CapabilityFact]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
