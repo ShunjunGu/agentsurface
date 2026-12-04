@@ -1,0 +1,36 @@
+{
+  "tools": [
+    {
+      "name": "read_file",
+      "description": "Read a file from disk",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "path": { "type": "string" } }
+      }
+    },
+    {
+      "name": "fetch_url",
+      "description": "Fetch a URL over HTTP",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "url": { "type": "string" } }
+      }
+    },
+    {
+      "name": "run_command",
+      "description": "Run a shell command",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "command": { "type": "string" } }
+      }
+    },
+    {
+      "name": "search_issues",
+      "description": "Search GitHub issues",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "query": { "type": "string" } }
+      }
+    }
+  ]
+}

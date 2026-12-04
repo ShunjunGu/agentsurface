@@ -1,0 +1,6 @@
+{
+  "permissions": {
+    "allow": ["Read", "Glob", "Grep", "mcp__github"],
+    "deny": ["Bash(rm -rf *)", "Read(./.env)"]
+  }
+}

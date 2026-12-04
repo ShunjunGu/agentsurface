@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Read"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ]
+  },
+  "x-agentsurface": {
+    "ask": [
+      "WebFetch",
+      "WebSearch",
+      "Bash",
+      "Task",
+      "mcp__database"
+    ],
+    "note": "Claude settings 不支持 ask 语义；ask 决策需由宿主审批流程承担。"
+  }
+}

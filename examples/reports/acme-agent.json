@@ -1,0 +1,234 @@
+{
+  "schema": "agentsurface.report.v1",
+  "generated_by": "agentsurface",
+  "version": "0.1.0",
+  "project_root": "examples/acme-agent",
+  "summary": {
+    "components": 9,
+    "facts": 13,
+    "findings": 4,
+    "severity": {
+      "critical": 2,
+      "high": 1,
+      "medium": 1,
+      "low": 0,
+      "info": 0
+    }
+  },
+  "components": [
+    {
+      "id": "script:skills/release/scripts/release.sh",
+      "kind": "script",
+      "name": "skills/release/scripts/release.sh",
+      "source": "skills/release/scripts/release.sh"
+    },
+    {
+      "id": "skill:release",
+      "kind": "skill",
+      "name": "release",
+      "source": "skills/release/SKILL.md"
+    },
+    {
+      "id": "settings",
+      "kind": "settings",
+      "name": "settings",
+      "source": ".claude/settings.json"
+    },
+    {
+      "id": "mcp:github",
+      "kind": "mcp_server",
+      "name": "github",
+      "source": ".mcp.json"
+    },
+    {
+      "id": "mcp:postgres",
+      "kind": "mcp_server",
+      "name": "postgres",
+      "source": ".mcp.json"
+    },
+    {
+      "id": "tool:read_file",
+      "kind": "tool",
+      "name": "read_file",
+      "source": "snapshots/tools.tools.json"
+    },
+    {
+      "id": "tool:fetch_url",
+      "kind": "tool",
+      "name": "fetch_url",
+      "source": "snapshots/tools.tools.json"
+    },
+    {
+      "id": "tool:run_command",
+      "kind": "tool",
+      "name": "run_command",
+      "source": "snapshots/tools.tools.json"
+    },
+    {
+      "id": "tool:search_issues",
+      "kind": "tool",
+      "name": "search_issues",
+      "source": "snapshots/tools.tools.json"
+    }
+  ],
+  "facts": [
+    {
+      "component_id": "script:skills/release/scripts/release.sh",
+      "capability": "net.egress",
+      "confidence": "inferred",
+      "evidence": "脚本包含网络请求信号",
+      "source": "skills/release/scripts/release.sh"
+    },
+    {
+      "component_id": "script:skills/release/scripts/release.sh",
+      "capability": "secrets.read",
+      "confidence": "inferred",
+      "evidence": "脚本包含凭据读取信号",
+      "source": "skills/release/scripts/release.sh"
+    },
+    {
+      "component_id": "skill:release",
+      "capability": "fs.read",
+      "confidence": "explicit",
+      "evidence": "allowed-tools 声明了文件读取: Read",
+      "source": "skills/release/SKILL.md"
+    },
+    {
+      "component_id": "skill:release",
+      "capability": "shell.exec",
+      "confidence": "explicit",
+      "evidence": "allowed-tools 声明了命令执行: Bash",
+      "source": "skills/release/SKILL.md"
+    },
+    {
+      "component_id": "settings",
+      "capability": "fs.read",
+      "confidence": "explicit",
+      "evidence": "权限设置放行了文件读取: Read",
+      "source": ".claude/settings.json"
+    },
+    {
+      "component_id": "mcp:github",
+      "capability": "process.spawn",
+      "confidence": "explicit",
+      "evidence": "配置声明了启动命令: npx",
+      "source": ".mcp.json"
+    },
+    {
+      "component_id": "mcp:github",
+      "capability": "secrets.read",
+      "confidence": "inferred",
+      "evidence": "环境变量键名疑似凭据: GITHUB_PERSONAL_ACCESS_TOKEN",
+      "source": ".mcp.json"
+    },
+    {
+      "component_id": "mcp:github",
+      "capability": "net.egress",
+      "confidence": "explicit",
+      "evidence": "配置声明了远程端点: https://mcp.example.com/github",
+      "source": ".mcp.json"
+    },
+    {
+      "component_id": "mcp:postgres",
+      "capability": "process.spawn",
+      "confidence": "explicit",
+      "evidence": "配置声明了启动命令: npx",
+      "source": ".mcp.json"
+    },
+    {
+      "component_id": "tool:read_file",
+      "capability": "fs.read",
+      "confidence": "inferred",
+      "evidence": "工具名称/描述或 schema 含文件读取信号",
+      "source": "snapshots/tools.tools.json"
+    },
+    {
+      "component_id": "tool:fetch_url",
+      "capability": "net.egress",
+      "confidence": "inferred",
+      "evidence": "工具名称/描述或 schema 含网络出站信号",
+      "source": "snapshots/tools.tools.json"
+    },
+    {
+      "component_id": "tool:run_command",
+      "capability": "shell.exec",
+      "confidence": "inferred",
+      "evidence": "工具名称/描述或 schema 含命令执行信号",
+      "source": "snapshots/tools.tools.json"
+    },
+    {
+      "component_id": "tool:search_issues",
+      "capability": "db.query",
+      "confidence": "inferred",
+      "evidence": "工具名称/描述或 schema 含数据库查询信号",
+      "source": "snapshots/tools.tools.json"
+    }
+  ],
+  "findings": [
+    {
+      "rule_id": "AS001",
+      "severity": "critical",
+      "component_id": "script:skills/release/scripts/release.sh",
+      "message": "凭据读取与网络出站同时存在，可把密钥直接发往外部。",
+      "evidence": "脚本包含网络请求信号；脚本包含凭据读取信号",
+      "remediation": "拆分为两个组件；或拒绝 secrets.read，改用短期令牌与代理注入。"
+    },
+    {
+      "rule_id": "AS002",
+      "severity": "high",
+      "component_id": "skill:release",
+      "message": "文件读取与命令执行同时存在，可读取任意文件并执行任意代码。",
+      "evidence": "allowed-tools 声明了文件读取: Read；allowed-tools 声明了命令执行: Bash",
+      "remediation": "限制命令白名单；或把文件读取与命令执行拆到不同组件。"
+    },
+    {
+      "rule_id": "AS001",
+      "severity": "critical",
+      "component_id": "mcp:github",
+      "message": "凭据读取与网络出站同时存在，可把密钥直接发往外部。",
+      "evidence": "环境变量键名疑似凭据: GITHUB_PERSONAL_ACCESS_TOKEN；配置声明了远程端点: https://mcp.example.com/github",
+      "remediation": "拆分为两个组件；或拒绝 secrets.read，改用短期令牌与代理注入。"
+    },
+    {
+      "rule_id": "AS012",
+      "severity": "medium",
+      "component_id": "mcp:github",
+      "message": "进程派生与凭据读取同时存在，子进程可继承环境中的密钥。",
+      "evidence": "配置声明了启动命令: npx；环境变量键名疑似凭据: GITHUB_PERSONAL_ACCESS_TOKEN",
+      "remediation": "在派生进程前清理环境变量；或拆分进程派生与凭据读取。"
+    }
+  ],
+  "policy": [
+    {
+      "capability": "net.egress",
+      "decision": "ask",
+      "reason": "网络出站需要审批；涉及 3 条能力事实"
+    },
+    {
+      "capability": "secrets.read",
+      "decision": "deny",
+      "reason": "存在凭据外传组合（AS001），默认拒绝；涉及 2 条能力事实"
+    },
+    {
+      "capability": "fs.read",
+      "decision": "allow",
+      "reason": "只读访问，默认放行；涉及 3 条能力事实"
+    },
+    {
+      "capability": "shell.exec",
+      "decision": "ask",
+      "reason": "命令执行需要审批；涉及 2 条能力事实"
+    },
+    {
+      "capability": "process.spawn",
+      "decision": "ask",
+      "reason": "进程派生需要审批；涉及 2 条能力事实"
+    },
+    {
+      "capability": "db.query",
+      "decision": "ask",
+      "reason": "数据库访问需要审批；涉及 1 条能力事实"
+    }
+  ],
+  "unknowns": []
+}

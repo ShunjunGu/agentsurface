@@ -1,0 +1,33 @@
+graph LR
+  subgraph components
+    c_script_skills_release_scripts_release_sh["script:skills/release/scripts/release.sh"]
+    c_skill_release["skill:release"]
+    c_settings["settings"]
+    c_mcp_github["mcp:github"]
+    c_mcp_postgres["mcp:postgres"]
+    c_tool_read_file["tool:read_file"]
+    c_tool_fetch_url["tool:fetch_url"]
+    c_tool_run_command["tool:run_command"]
+    c_tool_search_issues["tool:search_issues"]
+  end
+  subgraph capabilities
+    cap_net_egress(["net.egress"])
+    cap_secrets_read(["secrets.read"])
+    cap_fs_read(["fs.read"])
+    cap_shell_exec(["shell.exec"])
+    cap_process_spawn(["process.spawn"])
+    cap_db_query(["db.query"])
+  end
+  c_script_skills_release_scripts_release_sh -->|inferred| cap_net_egress
+  c_script_skills_release_scripts_release_sh -->|inferred| cap_secrets_read
+  c_skill_release -->|explicit| cap_fs_read
+  c_skill_release -->|explicit| cap_shell_exec
+  c_settings -->|explicit| cap_fs_read
+  c_mcp_github -->|explicit| cap_process_spawn
+  c_mcp_github -->|inferred| cap_secrets_read
+  c_mcp_github -->|explicit| cap_net_egress
+  c_mcp_postgres -->|explicit| cap_process_spawn
+  c_tool_read_file -->|inferred| cap_fs_read
+  c_tool_fetch_url -->|inferred| cap_net_egress
+  c_tool_run_command -->|inferred| cap_shell_exec
+  c_tool_search_issues -->|inferred| cap_db_query

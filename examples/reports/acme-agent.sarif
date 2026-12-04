@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "agentsurface",
+          "version": "0.1.0",
+          "informationUri": "https://github.com/ShunjunGu/agentsurface",
+          "rules": [
+            {
+              "id": "AS001",
+              "name": "credential-exfiltration-path",
+              "shortDescription": {
+                "text": "同一组件同时具备凭据读取与网络出站能力，可把密钥直接发往外部。"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "help": {
+                "text": "拆分为两个组件；或拒绝 secrets.read，改用短期令牌与代理注入。"
+              }
+            },
+            {
+              "id": "AS002",
+              "name": "read-and-exec",
+              "shortDescription": {
+                "text": "同一组件同时具备文件读取与命令执行能力，可读取任意文件并执行任意代码。"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "help": {
+                "text": "限制命令白名单；或把文件读取与命令执行拆到不同组件。"
+              }
+            },
+            {
+              "id": "AS003",
+              "name": "allow-all-permissions",
+              "shortDescription": {
+                "text": "宿主权限设置放行了全部工具，最小权限形同虚设。"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "help": {
+                "text": "删除 `*` / `all`，改为按工具名的显式 allowlist。"
+              }
+            },
+            {
+              "id": "AS004",
+              "name": "plain-http-endpoint",
+              "shortDescription": {
+                "text": "远程 MCP 端点使用明文 HTTP，传输内容可被窃听或篡改。"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "help": {
+                "text": "改用 HTTPS；或在可信内网中显式记录该例外。"
+              }
+            },
+            {
+              "id": "AS005",
+              "name": "destructive-shell",
+              "shortDescription": {
+                "text": "技能脚本包含破坏性命令（如 `rm -rf`、`chmod 777`）。"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              },
+              "help": {
+                "text": "把破坏性操作移出技能；或改为受控脚本并加白名单。"
+              }
+            },
+            {
+              "id": "AS006",
+              "name": "secrets-to-model",
+              "shortDescription": {
+                "text": "同一组件同时具备凭据读取与模型调用能力，凭据可能进入模型上下文。"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "help": {
+                "text": "在送入模型前脱敏；或拆分凭据读取与模型调用。"
+              }
+            },
+            {
+              "id": "AS007",
+              "name": "write-and-egress",
+              "shortDescription": {
+                "text": "同一组件同时具备文件写入与网络出站能力，存在数据外传或篡改风险。"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "help": {
+                "text": "限制写入目录；或把写入与出站拆到不同组件。"
+              }
+            },
+            {
+              "id": "AS008",
+              "name": "missing-deny-policy",
+              "shortDescription": {
+                "text": "项目存在高风险能力，但宿主权限设置没有对应的 deny 规则。"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "help": {
+                "text": "为 shell.exec / secrets.read 增加显式 deny，或在策略中改为 ask。"
+              }
+            },
+            {
+              "id": "AS009",
+              "name": "browser-and-secrets",
+              "shortDescription": {
+                "text": "同一组件同时具备浏览器控制与凭据读取能力，可自动抓取已登录会话。"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "help": {
+                "text": "使用隔离的浏览器配置；或拒绝 secrets.read。"
+              }
+            },
+            {
+              "id": "AS010",
+              "name": "clipboard-and-egress",
+              "shortDescription": {
+                "text": "同一组件同时具备剪贴板与网络出站能力，剪贴板内容可被外传。"
+              },
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "help": {
+                "text": "拒绝 clipboard；或把出站限制到固定域名。"
+              }
+            },
+            {
+              "id": "AS011",
+              "name": "opaque-tool",
+              "shortDescription": {
+                "text": "工具的名称、描述与 schema 都没有可判定能力的信号，需要人工审阅。"
+              },
+              "defaultConfiguration": {
+                "level": "note"
+              },
+              "help": {
+                "text": "补充清晰的工具描述与参数 schema；或把该工具加入人工白名单。"
+              }
+            },
+            {
+              "id": "AS012",
+              "name": "spawn-and-secrets",
+              "shortDescription": {
+                "text": "同一组件同时具备进程派生与凭据读取能力，子进程可继承环境中的密钥。"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              },
+              "help": {
+                "text": "在派生进程前清理环境变量；或拆分进程派生与凭据读取。"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "AS001",
+          "level": "error",
+          "message": {
+            "text": "凭据读取与网络出站同时存在，可把密钥直接发往外部。 (script:skills/release/scripts/release.sh)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "skills/release/scripts/release.sh"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "properties": {
+            "component_id": "script:skills/release/scripts/release.sh",
+            "evidence": "脚本包含网络请求信号；脚本包含凭据读取信号",
+            "remediation": "拆分为两个组件；或拒绝 secrets.read，改用短期令牌与代理注入。"
+          }
+        },
+        {
+          "ruleId": "AS002",
+          "level": "error",
+          "message": {
+            "text": "文件读取与命令执行同时存在，可读取任意文件并执行任意代码。 (skill:release)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "skills/release/SKILL.md"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "properties": {
+            "component_id": "skill:release",
+            "evidence": "allowed-tools 声明了文件读取: Read；allowed-tools 声明了命令执行: Bash",
+            "remediation": "限制命令白名单；或把文件读取与命令执行拆到不同组件。"
+          }
+        },
+        {
+          "ruleId": "AS001",
+          "level": "error",
+          "message": {
+            "text": "凭据读取与网络出站同时存在，可把密钥直接发往外部。 (mcp:github)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".mcp.json"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "properties": {
+            "component_id": "mcp:github",
+            "evidence": "环境变量键名疑似凭据: GITHUB_PERSONAL_ACCESS_TOKEN；配置声明了远程端点: https://mcp.example.com/github",
+            "remediation": "拆分为两个组件；或拒绝 secrets.read，改用短期令牌与代理注入。"
+          }
+        },
+        {
+          "ruleId": "AS012",
+          "level": "warning",
+          "message": {
+            "text": "进程派生与凭据读取同时存在，子进程可继承环境中的密钥。 (mcp:github)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".mcp.json"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 1
+                }
+              }
+            }
+          ],
+          "properties": {
+            "component_id": "mcp:github",
+            "evidence": "配置声明了启动命令: npx；环境变量键名疑似凭据: GITHUB_PERSONAL_ACCESS_TOKEN",
+            "remediation": "在派生进程前清理环境变量；或拆分进程派生与凭据读取。"
+          }
+        }
+      ]
+    }
+  ]
+}

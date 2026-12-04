@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MoonBit
+        uses: hustcer/setup-moonbit@v1
+        with:
+          # 固定工具链：moonbitlang/x 0.5.6 与更新的工具链存在 API 漂移。
+          version: 0.10.20+65efd5b93
+
+      # runner 上缓存的注册表索引可能落后。
+      - name: Refresh registry index
+        run: moon update
+
+      - name: Check (deny warnings)
+        run: moon check --deny-warn
+
+      - name: Test
+        run: moon test
+
+      - name: Build (native)
+        run: moon build --target native
+
+      - name: Locate binary
+        run: |
+          BIN=$(find _build/native -type f \( -name main -o -name main.exe \) | head -1)
+          if [ -z "$BIN" ]; then
+            echo "binary not found"; exit 1
+          fi
+          chmod +x "$BIN"
+          echo "AGENTSURFACE_BIN=$BIN" >> "$GITHUB_ENV"
+          echo "using $BIN"
+
+      # 直接运行二进制：`moon run` 会掩盖进程真实退出码。
+      - name: Risky fixture exits 1
+        run: |
+          set +e
+          "$AGENTSURFACE_BIN" scan fixtures/risky-agent --fail-on high > /dev/null
+          code=$?
+          set -e
+          echo "exit=$code"
+          test "$code" -eq 1
+
+      - name: Benign fixture exits 0
+        run: |
+          "$AGENTSURFACE_BIN" scan fixtures/benign-agent --fail-on high
+
+      - name: Mixed fixture exits 0 on high
+        run: |
+          "$AGENTSURFACE_BIN" scan fixtures/mixed-agent --fail-on high
+
+      - name: Mixed fixture exits 1 on low
+        run: |
+          set +e
+          "$AGENTSURFACE_BIN" scan fixtures/mixed-agent --fail-on low > /dev/null
+          code=$?
+          set -e
+          test "$code" -eq 1
+
+      - name: Missing path exits 2
+        run: |
+          set +e
+          "$AGENTSURFACE_BIN" scan does-not-exist > /dev/null
+          code=$?
+          set -e
+          test "$code" -eq 2
+
+      - name: SARIF and JSON are valid
+        run: |
+          "$AGENTSURFACE_BIN" scan fixtures/risky-agent --format sarif --fail-on none > scan.sarif
+          "$AGENTSURFACE_BIN" scan fixtures/risky-agent --format json --fail-on none > scan.json
+          "$AGENTSURFACE_BIN" policy fixtures/risky-agent --format claude > claude.json
+          python3 - << 'PY'
+          import json
+          sarif = json.load(open("scan.sarif"))
+          assert sarif["version"] == "2.1.0"
+          assert sarif["runs"][0]["tool"]["driver"]["name"] == "agentsurface"
+          assert len(sarif["runs"][0]["results"]) > 0
+          report = json.load(open("scan.json"))
+          assert report["schema"] == "agentsurface.report.v1"
+          assert report["summary"]["findings"] == len(report["findings"])
+          claude = json.load(open("claude.json"))
+          assert "allow" in claude["permissions"]
+          assert "deny" in claude["permissions"]
+          print("sarif results:", len(sarif["runs"][0]["results"]))
+          PY
+
+      - name: Graph output is non-empty
+        run: |
+          "$AGENTSURFACE_BIN" graph fixtures/risky-agent > graph.mmd
+          test -s graph.mmd
+          head -3 graph.mmd
