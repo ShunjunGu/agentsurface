@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ShunjunGu/agentsurface/graph"
+
+import {
+  "ShunjunGu/agentsurface/model",
+}
+
+// Values
+pub fn build(@model.Report) -> CapabilityGraph
+
+pub fn render_json(CapabilityGraph) -> String
+
+pub fn render_mermaid(CapabilityGraph) -> String
+
+// Errors
+
+// Types and methods
+pub(all) struct CapabilityGraph {
+  nodes : Array[GraphNode]
+  edges : Array[GraphEdge]
+}
+
+pub(all) struct GraphEdge {
+  from : String
+  to : String
+  label : String
+}
+
+pub(all) struct GraphNode {
+  id : String
+  kind : String
+  label : String
+}
+
+// Type aliases
+
+// Traits
