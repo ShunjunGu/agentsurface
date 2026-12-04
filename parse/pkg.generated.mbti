@@ -1,0 +1,71 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "ShunjunGu/agentsurface/parse"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn load_project(String) -> ProjectLoad
+
+pub fn parse_mcp_config(String) -> Result[Array[McpServerSpec], String]
+
+pub fn parse_script(String, String) -> ScriptSpec
+
+pub fn parse_settings(String) -> Result[SettingsSpec, String]
+
+pub fn parse_skill_md(String) -> SkillSpec
+
+pub fn parse_tools_snapshot(String) -> Result[Array[ToolSpec], String]
+
+// Errors
+
+// Types and methods
+pub(all) struct McpServerSpec {
+  name : String
+  command : String?
+  args : Array[String]
+  env_keys : Array[String]
+  url : String?
+}
+
+pub(all) struct ProjectFile {
+  path : String
+  kind : String
+  text : String
+}
+
+pub(all) struct ProjectLoad {
+  root : String
+  files : Array[ProjectFile]
+  unknowns : Array[String]
+}
+
+pub(all) struct ScriptSpec {
+  name : String
+  text : String
+}
+
+pub(all) struct SettingsSpec {
+  allow : Array[String]
+  deny : Array[String]
+}
+
+pub(all) struct SkillSpec {
+  name : String
+  description : String
+  allowed_tools : Array[String]
+  body : String
+}
+
+pub(all) struct ToolSpec {
+  name : String
+  description : String
+  input_schema : @json.Json?
+  output_schema : @json.Json?
+  annotations : @json.Json?
+}
+
+// Type aliases
+
+// Traits
