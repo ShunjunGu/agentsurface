@@ -47,7 +47,8 @@
 
 - 远端：`https://github.com/ShunjunGu/agentsurface`（public）
 - 默认分支：`main`
-- 提交：14 个
+- 标签：`v0.1.0`
+- 提交：15 个
 - CI：GitHub Actions **全绿**（`moon update` → `--deny-warn` → `test` → native build → 0/1/2 退出码 → SARIF/JSON 校验 → graph 非空）
 
 ## 环境事实（排错用）
