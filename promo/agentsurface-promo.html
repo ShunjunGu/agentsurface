@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>agentsurface — 30s product film</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" width="1920" height="1080"></canvas></div>
+<script>
+(function () {
+'use strict';
+
+/* ============================================================
+   agentsurface — 30.0s deterministic product film
+   1920x1080 · 60fps · single canvas · draw(t) only
+   Adapted from corpus refs howdevelop-733090 (dev-tool launch film)
+   and brainextends-606193 (continuous single-stage morph sequence).
+   All facts come from examples/reports/acme-agent.json and README.
+   ============================================================ */
+
+var W = 1920, H = 1080, DUR = 30, FPS = 60;
+
+/* ---------- palette ---------- */
+var BG0 = '#04070b';
+var STAGE = '#0a1017';
+var TEXT = '#e9f0f8';
+var MUTED = '#8593a6';
+var FAINT = '#3a4a5e';
+var TEAL = '#35e0a8';
+var AMBER = '#f0b54a';
+var RED = '#ff5d6e';
+var BLUE = '#6fa8ff';
+
+var SANS = '"Segoe UI Variable Display","Segoe UI","Microsoft YaHei",sans-serif';
+var MONO = '"Cascadia Mono","Cascadia Code",Consolas,"Courier New",monospace';
+
+/* ---------- stage geometry ---------- */
+var SX = 110, SY = 68, SW = 1700, SH = 944, SR = 30;
+
+var canvas = document.getElementById('c');
+var ctx = canvas.getContext('2d', { alpha: false });
+ctx.imageSmoothingEnabled = true;
+
+/* ---------- math / timing ---------- */
+function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function smooth(x) { x = clamp01(x); return x * x * (3 - 2 * x); }
+function easeOut(x) { x = clamp01(x); return 1 - Math.pow(1 - x, 3); }
+function easeInOut(x) {
+  x = clamp01(x);
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}
+function win(t, a, b) { return clamp01((t - a) / (b - a)); }
+/* fade in over [inA,inB], fade out over [outA,outB] */
+function env(t, inA, inB, outA, outB) {
+  if (t < inA || t > outB) return 0;
+  var i = inB <= inA ? 1 : clamp01((t - inA) / (inB - inA));
+  var o = outB <= outA ? 1 : clamp01((outB - t) / (outB - outA));
+  return Math.min(smooth(i), smooth(o));
+}
+/* deterministic pseudo-random per index */
+function hash(i) {
+  var x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+function rgba(hex, a) {
+  var n = parseInt(hex.slice(1), 16);
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+}
+
+/* ---------- draw helpers ---------- */
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+function txt(s, x, y, font, color, alpha, align, baseline, spacing) {
+  if (alpha === undefined) alpha = 1;
+  if (alpha <= 0.002) return;
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * alpha;
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.textAlign = align || 'left';
+  ctx.textBaseline = baseline || 'middle';
+  if (spacing) ctx.letterSpacing = spacing + 'px';
+  ctx.fillText(s, x, y);
+  ctx.restore();
+}
+function measure(s, font) {
+  ctx.save();
+  ctx.font = font;
+  var w = ctx.measureText(s).width;
+  ctx.restore();
+  return w;
+}
+function glowDot(x, y, r, color, alpha) {
+  if (alpha <= 0.002 || r <= 0) return;
+  ctx.save();
+  var g = ctx.createRadialGradient(x, y, 0, x, y, r * 6);
+  g.addColorStop(0, rgba(color, 0.38 * alpha));
+  g.addColorStop(1, rgba(color, 0));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = rgba(color, alpha);
+  ctx.fill();
+  ctx.restore();
+}
+function fileGlyph(x, y, color, alpha) {
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * alpha;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6;
+  ctx.lineJoin = 'round';
+  rr(x - 15, y - 19, 30, 38, 4);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x + 5, y - 19);
+  ctx.lineTo(x + 15, y - 9);
+  ctx.lineTo(x + 15, y - 19);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x - 8, y - 1);
+  ctx.lineTo(x + 8, y - 1);
+  ctx.moveTo(x - 8, y + 7);
+  ctx.lineTo(x + 5, y + 7);
+  ctx.stroke();
+  ctx.restore();
+}
+function checkMark(x, y, color, alpha) {
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * alpha;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.7;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - 5, y);
+  ctx.lineTo(x - 1, y + 4);
+  ctx.lineTo(x + 6, y - 4);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* ============================================================
+   BACKDROP / STAGE
+   ============================================================ */
+function drawBackdrop(t) {
+  ctx.fillStyle = BG0;
+  ctx.fillRect(0, 0, W, H);
+
+  var g = ctx.createRadialGradient(1210, 330, 60, 1210, 330, 1500);
+  g.addColorStop(0, '#0b141d');
+  g.addColorStop(0.55, '#070c12');
+  g.addColorStop(1, BG0);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.65)';
+  ctx.shadowBlur = 70;
+  ctx.shadowOffsetY = 22;
+  rr(SX, SY, SW, SH, SR);
+  ctx.fillStyle = STAGE;
+  ctx.fill();
+  ctx.restore();
+}
+
+function camera(t) {
+  var s = 1 + 0.028 * smooth(t / DUR);
+  var dx = 0, dy = 0;
+  if (t < 4) {
+    dx = lerp(-12, 0, smooth(t / 4));
+  } else if (t < 9) {
+    dx = lerp(12, -8, smooth((t - 4) / 5));
+    dy = lerp(0, 6, smooth((t - 4) / 5));
+  } else if (t < 15) {
+    dx = lerp(-24, -10, smooth((t - 9) / 6));
+  } else if (t < 20) {
+    dx = lerp(10, 2, smooth((t - 15) / 5));
+  } else if (t < 25) {
+    dx = lerp(0, 0, smooth((t - 20) / 5));
+  }
+  return { s: s, dx: dx, dy: dy };
+}
+
+function applyCamera(t) {
+  var c = camera(t);
+  ctx.translate(W / 2 + c.dx, H / 2 + c.dy);
+  ctx.scale(c.s, c.s);
+  ctx.translate(-W / 2, -H / 2);
+}
+
+function drawGrid(t) {
+  var ox = (t * 2.2) % 64;
+  var oy = (t * 1.1) % 64;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(130,170,215,0.042)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (var x = SX - 64 + ox; x <= SX + SW + 64; x += 64) {
+    ctx.moveTo(x, SY);
+    ctx.lineTo(x, SY + SH);
+  }
+  for (var y = SY - 64 + oy; y <= SY + SH + 64; y += 64) {
+    ctx.moveTo(SX, y);
+    ctx.lineTo(SX + SW, y);
+  }
+  ctx.stroke();
+  /* sparse brighter intersections */
+  ctx.fillStyle = 'rgba(120,165,215,0.09)';
+  for (var i = 0; i < 12; i++) {
+    var gx = SX + 120 + hash(i * 3 + 1) * (SW - 240);
+    var gy = SY + 100 + hash(i * 7 + 2) * (SH - 200);
+    ctx.fillRect(gx, gy, 2, 2);
+  }
+  ctx.restore();
+}
+
+/* ============================================================
+   CAPTIONS
+   ============================================================ */
+var CAPS = [
+  { a: 2.5, b: 4.7, title: '一个 Agent 项目，究竟能做什么？', sub: 'MCP 配置 · 工具快照 · 技能包 · 脚本 · 宿主权限' },
+  { a: 4.9, b: 9.3, title: '5 类异构产物，一次静态读完', sub: '跳过依赖与构建目录 · 无法解析的项记为 unknown' },
+  { a: 9.5, b: 15.3, title: '编译成一张能力图谱', sub: '10 类能力 · explicit / inferred / unknown 三态标注' },
+  { a: 15.5, b: 20.3, title: '12 条项目级风险规则', sub: '能力组合即是风险信号' },
+  { a: 20.5, b: 25.2, title: '生成可解释的最小权限策略', sub: 'allow / ask / deny · 每条决策都有理由' }
+];
+
+function drawCaptions(t) {
+  var x = 196, y1 = 150, y2 = 198;
+  for (var i = 0; i < CAPS.length; i++) {
+    var c = CAPS[i];
+    if (t < c.a || t > c.b) continue;
+    var pin = smooth(clamp01((t - c.a) / 0.45));
+    var pout = smooth(clamp01((c.b - t) / 0.4));
+    var a = Math.min(pin, pout);
+    var dy = (1 - pin) * 14;
+    txt(c.title, x, y1 + dy, '650 46px ' + SANS, TEXT, a);
+    txt(c.sub, x, y2 + dy + 2, '400 23px ' + SANS, MUTED, a * 0.95, 'left', 'middle', 0.6);
+  }
+}
+
+/* ============================================================
+   BEAT 1 — terminal hook
+   ============================================================ */
+var CMD = 'agentsurface scan ./agent';
+var TERM = { x: 250, y: 316, w: 800, h: 230 };
+
+function drawTerminal(t) {
+  var a = env(t, -0.3, 0.5, 4.1, 4.9);
+  if (a <= 0) return;
+  var x = TERM.x, y = TERM.y, w = TERM.w, h = TERM.h;
+
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * a;
+
+  rr(x, y, w, h, 16);
+  ctx.fillStyle = '#0d151e';
+  ctx.fill();
+  rr(x, y, w, h, 16);
+  ctx.strokeStyle = 'rgba(150,190,235,0.14)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(x, y + 52);
+  ctx.lineTo(x + w, y + 52);
+  ctx.strokeStyle = 'rgba(150,190,235,0.10)';
+  ctx.stroke();
+
+  var dots = [RED, AMBER, TEAL];
+  for (var i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(x + 30 + i * 22, y + 26, 6, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(dots[i], 0.82);
+    ctx.fill();
+  }
+  txt('zsh — agentsurface', x + 112, y + 26, '500 17px ' + MONO, '#63728a', 0.9);
+  txt('scan ./agent', x + w - 28, y + 26, '500 16px ' + MONO, '#3f4e63', 0.9, 'right');
+
+  var prog = clamp01((t - 0.9) / 1.5);
+  var n = Math.floor(prog * CMD.length);
+  txt('$', x + 36, y + 108, '600 34px ' + MONO, TEAL, 1);
+  txt(CMD.slice(0, n), x + 72, y + 108, '500 34px ' + MONO, TEXT, 1);
+
+  var typing = t < 2.4;
+  var blinkOn = typing ? true : (Math.floor(t * 2) % 2 === 0);
+  if (blinkOn) {
+    var cx = x + 72 + measure(CMD.slice(0, n), '500 34px ' + MONO) + 4;
+    ctx.fillStyle = rgba(TEAL, 0.85);
+    ctx.fillRect(cx, y + 92, 13, 34);
+  }
+
+  var o = env(t, 2.7, 3.3, 4.2, 4.9);
+  if (o > 0) {
+    txt('9 components · 13 facts · 4 findings', x + 36, y + 168, '500 22px ' + MONO, MUTED, o);
+    txt('5 input kinds · 0 scripts executed', x + 36, y + 204, '500 22px ' + MONO, '#3f4e63', o);
+  }
+  ctx.restore();
+
+  /* dashed link from prompt to project node */
+  var la = env(t, 2.25, 2.65, 4.2, 4.7);
+  if (la > 0) {
+    var hp = hubPos(t);
+    var sx = x + 72 + measure(CMD, '500 34px ' + MONO) + 18;
+    var sy = y + 108;
+    ctx.save();
+    ctx.globalAlpha = ctx.globalAlpha * la * 0.65;
+    ctx.strokeStyle = rgba(TEAL, 0.5);
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([5, 7]);
+    ctx.lineDashOffset = -t * 18;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(hp.x - 48, hp.y - 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/* ============================================================
+   PROJECT HUB (persistent through beats 1–4)
+   ============================================================ */
+function hubPos(t) {
+  if (t < 9) return { x: 1310, y: 430 };
+  if (t < 10) {
+    var p = easeInOut((t - 9) / 1);
+    return { x: lerp(1310, 1280, p), y: lerp(430, 545, p) };
+  }
+  return { x: 1280, y: 545 };
+}
+
+function drawHub(t) {
+  var a = env(t, 1.2, 1.8, 19.0, 19.8);
+  if (a <= 0) return;
+  var hp = hubPos(t);
+  var pop = smooth(clamp01((t - 1.2) / 0.5));
+  var pulse = 0.5 + 0.5 * Math.sin(t * 2.2);
+
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * a;
+  ctx.beginPath();
+  ctx.arc(hp.x, hp.y, 44 + pulse * 6, 0, Math.PI * 2);
+  ctx.strokeStyle = rgba(TEAL, 0.14 + 0.10 * (1 - pulse));
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(hp.x, hp.y, 30, 0, Math.PI * 2);
+  ctx.strokeStyle = rgba(TEAL, 0.28);
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(hp.x, hp.y, 12 * pop, 0, Math.PI * 2);
+  ctx.fillStyle = '#0d1a16';
+  ctx.fill();
+  ctx.strokeStyle = TEAL;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(hp.x, hp.y, 4.5 * pop, 0, Math.PI * 2);
+  ctx.fillStyle = TEAL;
+  ctx.fill();
+
+  txt('./agent', hp.x, hp.y + 68, '500 18px ' + MONO, '#6f8094', 0.9, 'center');
+  ctx.restore();
+}
+
+/* ============================================================
+   BEAT 2 — five artifact kinds + scan
+   ============================================================ */
+var FILES = [
+  { f: '.mcp.json', k: 'MCP 配置', s: '启动命令 · env 键名', x: 242, y: 300 },
+  { f: 'tools.json', k: '工具快照', s: 'tools/list 能力声明', x: 330, y: 420 },
+  { f: 'SKILL.md', k: '技能包', s: 'frontmatter · allowed-tools', x: 268, y: 540 },
+  { f: 'release.sh', k: '技能脚本', s: '关键词信号 · 不执行', x: 352, y: 660 },
+  { f: 'settings.json', k: '宿主权限', s: 'allow / deny 声明', x: 286, y: 780 }
+];
+
+function drawFiles(t) {
+  var a = env(t, 4.2, 5.0, 8.8, 9.6);
+  if (a <= 0) return;
+  var scanP = clamp01((t - 4.9) / 2.7);
+  var scanY = lerp(292, 884, scanP);
+  var scanning = t >= 4.9 && t < 7.8;
+
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * a;
+
+  for (var i = 0; i < FILES.length; i++) {
+    var f = FILES[i];
+    var pin = smooth(clamp01((t - 4.2 - i * 0.12) / 0.55));
+    var active = scanning && Math.abs(scanY - (f.y + 48)) < 72;
+    var done = !scanning ? t >= 7.8 : scanY > f.y + 110;
+    var x = f.x + (1 - pin) * -26;
+
+    rr(x, f.y, 430, 96, 12);
+    ctx.fillStyle = '#0d151e';
+    ctx.fill();
+    rr(x, f.y, 430, 96, 12);
+    ctx.strokeStyle = active ? 'rgba(53,224,168,0.75)' : 'rgba(150,190,235,0.12)';
+    ctx.lineWidth = active ? 1.6 : 1;
+    ctx.stroke();
+
+    fileGlyph(x + 34, f.y + 48, active ? TEAL : '#5c6b80', 1);
+    txt(f.f, x + 68, f.y + 36, '600 24px ' + MONO, active ? TEXT : '#c6d2e0', 1);
+    txt(f.k, x + 68, f.y + 68, '500 19px ' + SANS, active ? TEAL : MUTED, 0.95);
+    txt(f.s, x + 410, f.y + 48, '400 16px ' + SANS, active ? '#9fb0c4' : '#4a5a6e', 0.9, 'right');
+
+    if (done) {
+      ctx.beginPath();
+      ctx.arc(x + 404, f.y + 20, 9, 0, Math.PI * 2);
+      ctx.fillStyle = rgba(TEAL, 0.12);
+      ctx.fill();
+      checkMark(x + 404, f.y + 20, TEAL, 1);
+    }
+  }
+
+  if (scanning) {
+    var bg = ctx.createLinearGradient(200, 0, 830, 0);
+    bg.addColorStop(0, rgba(TEAL, 0));
+    bg.addColorStop(0.5, rgba(TEAL, 0.55));
+    bg.addColorStop(1, rgba(TEAL, 0));
+    ctx.fillStyle = bg;
+    ctx.fillRect(200, scanY - 2, 630, 4);
+    var bg2 = ctx.createLinearGradient(200, 0, 830, 0);
+    bg2.addColorStop(0, rgba(TEAL, 0));
+    bg2.addColorStop(0.5, rgba(TEAL, 0.08));
+    bg2.addColorStop(1, rgba(TEAL, 0));
+    ctx.fillStyle = bg2;
+    ctx.fillRect(200, scanY - 34, 630, 68);
+  }
+  ctx.restore();
+}
+
+/* stats: real counts from the acme-agent example report */
+var STATS = [
+  { v: 5, label: '输入类型' },
+  { v: 9, label: '组件' },
+  { v: 13, label: '能力事实' },
+  { v: 4, label: '风险发现' }
+];
+
+function drawStats(t) {
+  var a = env(t, 7.1, 7.9, 8.9, 9.6);
+  if (a <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * a;
+  for (var i = 0; i < STATS.length; i++) {
+    var p = easeOut(clamp01((t - 7.1 - i * 0.12) / 0.7));
+    var v = Math.round(STATS[i].v * p);
+    var x = 1150 + i * 145;
+    txt(String(v), x, 798, '600 62px ' + MONO, i === 3 ? AMBER : TEXT, 0.95, 'left');
+    txt(STATS[i].label, x, 842, '400 16px ' + SANS, MUTED, 0.9);
+  }
+  txt('STATIC · NO EXECUTION', 1150, 892, '500 13px ' + MONO, '#3f4e63', 0.9, 'left', 'middle', 1.4);
+  ctx.restore();
+}
+
+/* ============================================================
+   BEAT 3 — components → capability graph
+   ============================================================ */
+var COMPS = [
+  { id: 'mcp:github', x: 200, y: 330 },
+  { id: 'mcp:postgres', x: 200, y: 452 },
+  { id: 'skill:release', x: 200, y: 574 },
+  { id: 'release.sh', x: 500, y: 330 },
+  { id: 'tool:read_file', x: 500, y: 452 },
+  { id: 'tool:run_command', x: 500, y: 574 }
+];
+
+var CAP_NAMES = ['fs.read', 'fs.write', 'net.egress', 'shell.exec', 'secrets.read', 'db.query', 'browser.control', 'clipboard', 'process.spawn', 'model.call'];
+var RING = { cx: 1280, cy: 545, r: 305 };
+
+function capPos(name) {
+  var i = CAP_NAMES.indexOf(name);
+  var ang = -Math.PI / 2 + i * (Math.PI * 2 / 10);
+  return { x: RING.cx + Math.cos(ang) * RING.r, y: RING.cy + Math.sin(ang) * RING.r };
+}
+
+/* real edges from examples/reports/acme-agent-graph.mmd */
+var EDGES = [
+  ['mcp:github', 'net.egress', 'explicit'],
+  ['mcp:github', 'secrets.read', 'inferred'],
+  ['mcp:github', 'process.spawn', 'explicit'],
+  ['mcp:postgres', 'process.spawn', 'explicit'],
+  ['skill:release', 'fs.read', 'explicit'],
+  ['skill:release', 'shell.exec', 'explicit'],
+  ['release.sh', 'net.egress', 'inferred'],
+  ['release.sh', 'secrets.read', 'inferred'],
+  ['tool:read_file', 'fs.read', 'inferred'],
+  ['tool:run_command', 'shell.exec', 'inferred']
+];
+
+function compPos(id) {
+  for (var i = 0; i < COMPS.length; i++) if (COMPS[i].id === id) return COMPS[i];
+  return null;
+}
+
+function drawComponents(t) {
+  var a = env(t, 9.0, 9.8, 14.8, 15.6);
+  if (a <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * a;
+  for (var i = 0; i < COMPS.length; i++) {
+    var c = COMPS[i];
+    var p = smooth(clamp01((t - 9.0 - i * 0.08) / 0.5));
+    var x = c.x + (1 - p) * -20;
+    rr(x, c.y, 272, 56, 10);
+    ctx.fillStyle = '#0d151e';
+    ctx.fill();
+    rr(x, c.y, 272, 56, 10);
+    ctx.strokeStyle = 'rgba(150,190,235,0.14)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + 26, c.y + 28, 4, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(BLUE, 0.85);
+    ctx.fill();
+    txt(c.id, x + 44, c.y + 29, '500 18px ' + MONO, '#b9c7d8', 1);
+  }
+  ctx.restore();
+}
+
+function quadPt(a, c, b, u) {
+  var v = 1 - u;
+  return {
+    x: v * v * a.x + 2 * u * v * c.x + u * u * b.x,
+    y: v * v * a.y + 2 * u * v * c.y + u * u * b.y
+  };
+}
+
+function drawRingEdges(t) {
+  var a = env(t, 12.0, 12.6, 14.6, 15.3);
+  if (a <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * a;
+
+  for (var i = 0; i < EDGES.length; i++) {
+    var e = EDGES[i];
+    var cp = compPos(e[0]);
+    if (!cp) continue;
+    var A = { x: cp.x + 272, y: cp.y + 28 };
+    var B = capPos(e[1]);
+    var mid = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
+    var C = { x: mid.x + (B.y - A.y) * 0.055, y: mid.y - (B.x - A.x) * 0.055 };
+
+    var p = clamp01((t - 12.0 - i * 0.12) / 0.5);
+    if (p <= 0) continue;
+    var steps = 24;
+    var upto = Math.max(2, Math.ceil(steps * p));
+    ctx.beginPath();
+    var s0 = quadPt(A, C, B, 0);
+    ctx.moveTo(s0.x, s0.y);
+    for (var k = 1; k <= upto; k++) {
+      var pt = quadPt(A, C, B, k / steps);
+      ctx.lineTo(pt.x, pt.y);
+    }
+    if (e[2] === 'explicit') {
+      ctx.strokeStyle = rgba(TEAL, 0.42);
+      ctx.setLineDash([]);
+      ctx.lineWidth = 1.4;
+    } else {
+      ctx.strokeStyle = rgba(BLUE, 0.34);
+      ctx.setLineDash([4, 6]);
+      ctx.lineDashOffset = -t * 10;
+      ctx.lineWidth = 1.2;
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+function drawRingLegend(t) {
+  var a = env(t, 12.6, 13.2, 14.6, 15.2);
+  if (a <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * a;
+  ctx.strokeStyle = rgba(TEAL, 0.5);
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(1120, 916);
+  ctx.lineTo(1162, 916);
+  ctx.stroke();
+  txt('explicit', 1172, 917, '400 16px ' + MONO, MUTED, 0.9);
+  ctx.strokeStyle = rgba(BLUE, 0.45);
+  ctx.setLineDash([4, 5]);
+  ctx.beginPath();
+  ctx.moveTo(1290, 916);
+  ctx.lineTo(1332, 916);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  txt('inferred', 1342, 917, '400 16px ' + MONO, MUTED, 0.9);
+  ctx.restore();
+}
+
+function drawCapNodes(t) {
+  var a = env(t, 10.0, 10.6, 19.0, 19.8);
+  if (a <= 0) return;
+  var risk = {
+    'net.egress': RED,
+    'secrets.read': RED,
+    'fs.read': AMBER,
+    'shell.exec': AMBER
+  };
+
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * a;
+  for (var i = 0; i < CAP_NAMES.length; i++) {
+    var name = CAP_NAMES[i];
+    var p = smooth(clamp01((t - 10.2 - i * 0.3) / 0.45));
+    if (p <= 0) continue;
+    var pos = capPos(name);
+    var tint = t >= 15.2 ? risk[name] : null;
+    var dim = t >= 15.2 && !tint;
+    var sc = 0.88 + 0.12 * p;
+    var w = 208, h = 46;
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(sc, sc);
+    if (tint) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 46 + 4 * Math.sin(t * 3), 0, Math.PI * 2);
+      ctx.strokeStyle = rgba(tint, 0.22);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    rr(-w / 2, -h / 2, w, h, 10);
+    ctx.fillStyle = dim ? 'rgba(13,21,30,0.45)' : (tint ? rgba(tint, 0.10) : '#0d151e');
+    ctx.fill();
+    rr(-w / 2, -h / 2, w, h, 10);
+    ctx.strokeStyle = dim ? 'rgba(150,190,235,0.06)' : (tint ? rgba(tint, 0.75) : 'rgba(150,190,235,0.18)');
+    ctx.lineWidth = tint ? 1.6 : 1;
+    ctx.stroke();
+    txt(name, 0, 1, '500 19px ' + MONO, dim ? '#4a5a6e' : (tint || '#c9d6e4'), 1, 'center');
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/* ============================================================
+   BEAT 4 — risk links + rule rail
+   ============================================================ */
+/* AS001 routes around the outside of the ring so it never crosses shell.exec;
+   AS002 bows slightly inward, clear of fs.write and net.egress. */
+var LINK_AS001 = {
+  id: 'AS001', sev: 'CRITICAL', color: RED,
+  pts: [[1674, 451], [1700, 451], [1700, 792], [1563, 792]],
+  badge: { x: 1700, y: 552 }
+};
+var LINK_AS002 = {
+  id: 'AS002', sev: 'HIGH', color: AMBER,
+  quad: { a: { x: 1280, y: 263 }, c: { x: 1330, y: 430 }, b: { x: 1570, y: 616 } },
+  badge: { x: 1378, y: 433 }
+};
+
+function sampleLink(link) {
+  var pts = [];
+  if (link.pts) {
+    for (var i = 0; i < link.pts.length - 1; i++) {
+      var a = link.pts[i], b = link.pts[i + 1];
+      var dist = Math.sqrt(Math.pow(b[0] - a[0], 2) + Math.pow(b[1] - a[1], 2));
+      var steps = Math.max(2, Math.ceil(dist / 16));
+      for (var k = 0; k < steps; k++) {
+        var u = k / steps;
+        pts.push({ x: lerp(a[0], b[0], u), y: lerp(a[1], b[1], u) });
+      }
+    }
+    pts.push({ x: link.pts[link.pts.length - 1][0], y: link.pts[link.pts.length - 1][1] });
+  } else {
+    for (var j = 0; j <= 64; j++) pts.push(quadPt(link.quad.a, link.quad.c, link.quad.b, j / 64));
+  }
+  return pts;
+}
+
+function drawRiskLinks(t) {
+  var a = env(t, 15.2, 15.8, 19.0, 19.6);
+  if (a <= 0) return;
+
+  var links = [LINK_AS001, LINK_AS002];
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * a;
+
+  for (var i = 0; i < links.length; i++) {
+    var L = links[i];
+    var p = smooth(clamp01((t - 15.2 - i * 0.35) / 0.6));
+    if (p <= 0) continue;
+
+    var pts = sampleLink(L);
+    var upto = Math.max(2, Math.ceil(pts.length * p));
+
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (var k = 1; k < upto; k++) ctx.lineTo(pts[k].x, pts[k].y);
+    ctx.strokeStyle = rgba(L.color, 0.8);
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.setLineDash([7, 6]);
+    ctx.lineDashOffset = -t * 26;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (p >= 0.98) {
+      var bw = 160, bh = 40;
+      rr(L.badge.x - bw / 2, L.badge.y - bh / 2, bw, bh, 8);
+      ctx.fillStyle = '#0d151e';
+      ctx.fill();
+      rr(L.badge.x - bw / 2, L.badge.y - bh / 2, bw, bh, 8);
+      ctx.strokeStyle = rgba(L.color, 0.7);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      txt(L.id, L.badge.x - 30, L.badge.y + 1, '600 18px ' + MONO, L.color, 1, 'center');
+      txt(L.sev, L.badge.x + 38, L.badge.y + 1, '600 11px ' + MONO, rgba(L.color, 0.85), 1, 'center', 'middle', 1);
+    }
+  }
+  ctx.restore();
+}
+
+var RULES = [
+  ['AS001', '凭据读取 × 网络出站', 'critical'],
+  ['AS002', '文件读取 × 命令执行', 'high'],
+  ['AS003', '通配权限 allow *', 'high'],
+  ['AS004', '明文 http:// 端点', 'medium'],
+  ['AS005', '破坏性脚本命令', 'high'],
+  ['AS006', '凭据读取 × 模型调用', 'medium'],
+  ['AS007', '文件写入 × 网络出站', 'medium'],
+  ['AS008', '敏感能力缺少 deny', 'medium'],
+  ['AS009', '浏览器控制 × 凭据读取', 'medium'],
+  ['AS010', '剪贴板 × 网络出站', 'low'],
+  ['AS011', '工具能力信号缺失', 'low'],
+  ['AS012', '进程派生 × 凭据读取', 'medium']
+];
+
+function sevColor(s) {
+  if (s === 'critical') return RED;
+  if (s === 'high') return '#ff8a5c';
+  if (s === 'medium') return AMBER;
+  return BLUE;
+}
+
+function drawRuleRail(t) {
+  var a = env(t, 15.3, 16.0, 19.2, 20.0);
+  if (a <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * a;
+
+  txt('PROJECT RULES · 12', 196, 246, '500 14px ' + MONO, '#4a5a6e', 0.9, 'left', 'middle', 1.2);
+
+  var rowH = 43, top = 274, x = 190, w = 560;
+  for (var i = 0; i < RULES.length; i++) {
+    var R = RULES[i];
+    var p = smooth(clamp01((t - 15.3 - i * 0.055) / 0.4));
+    var y = top + i * rowH;
+    var active = R[0] === 'AS001' || R[0] === 'AS002';
+    var col = active ? (R[0] === 'AS001' ? RED : AMBER) : sevColor(R[2]);
+    var alpha = active ? 1 : 0.56;
+
+    if (active) {
+      rr(x, y - 17, w, 34, 7);
+      ctx.fillStyle = rgba(col, 0.08);
+      ctx.fill();
+      ctx.fillStyle = rgba(col, 0.9);
+      ctx.fillRect(x, y - 17, 3, 34);
+    }
+    txt(R[0], x + 22, y + 1, '500 15px ' + MONO, active ? col : '#6f8094', p * alpha, 'left');
+    txt(R[1], x + 96, y + 1, '400 15.5px ' + SANS, active ? '#dbe5f0' : '#8b98a5', p * alpha, 'left');
+    ctx.beginPath();
+    ctx.arc(x + w - 26, y, 4, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(col, (active ? 1 : 0.7) * p * alpha);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ============================================================
+   BEAT 5 — policy + Claude projection
+   ============================================================ */
+var POLICY = [
+  ['fs.read', 'allow', '只读访问，默认放行', TEAL],
+  ['net.egress', 'ask', '网络出站需要审批', AMBER],
+  ['shell.exec', 'ask', '命令执行需要审批', AMBER],
+  ['secrets.read', 'deny', '存在 AS001 凭据外传组合', RED],
+  ['process.spawn', 'ask', '子进程可继承环境变量', AMBER],
+  ['db.query', 'ask', '数据库访问需要审批', AMBER]
+];
+
+var C_KEY = '#8fb7ff', C_STR = '#b9e6d2', C_PUNC = '#5a6c82';
+var CODE_LINES = [
+  [['{', C_PUNC]],
+  [['  "permissions"', C_KEY], [': ', C_PUNC], ['{', C_PUNC]],
+  [['    "allow"', C_KEY], [': ', C_PUNC], ['["Read"]', C_STR], [',', C_PUNC]],
+  [['    "deny"', C_KEY], [': ', C_PUNC], ['[', C_PUNC]],
+  [['      "Read(./.env)"', C_STR], [',', C_PUNC]],
+  [['      "Read(./.env.*)"', C_STR]],
+  [['    ]', C_PUNC]],
+  [['  },', C_PUNC]],
+  [['  "x-agentsurface"', C_KEY], [': ', C_PUNC], ['{', C_PUNC]],
+  [['    "ask"', C_KEY], [': ', C_PUNC], ['[', C_PUNC]],
+  [['      "WebFetch"', C_STR], [', ', C_PUNC], ['"WebSearch"', C_STR], [',', C_PUNC]],
+  [['      "Bash"', C_STR], [', ', C_PUNC], ['"Task"', C_STR], [',', C_PUNC]],
+  [['      "mcp__database"', C_STR]],
+  [['    ],', C_PUNC]],
+  [['    "note"', C_KEY], [': ', C_PUNC], ['"ask 由宿主审批承担"', C_STR]],
+  [['  }', C_PUNC]],
+  [['}', C_PUNC]]
+];
+
+function drawPolicyCard(t) {
+  var a = env(t, 19.8, 20.6, 24.9, 25.5);
+  if (a <= 0) return;
+  var x = 220, y = 238, w = 620, h = 600;
+
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * a;
+
+  rr(x, y, w, h, 18);
+  ctx.fillStyle = '#0d151e';
+  ctx.fill();
+  rr(x, y, w, h, 18);
+  ctx.strokeStyle = 'rgba(150,190,235,0.16)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  txt('最小权限策略', x + 32, y + 42, '650 29px ' + SANS, TEXT, 1);
+  txt('agentsurface policy', x + w - 32, y + 42, '500 15px ' + MONO, '#4a5a6e', 0.9, 'right');
+
+  ctx.beginPath();
+  ctx.moveTo(x, y + 78);
+  ctx.lineTo(x + w, y + 78);
+  ctx.strokeStyle = 'rgba(150,190,235,0.10)';
+  ctx.stroke();
+
+  for (var i = 0; i < POLICY.length; i++) {
+    var row = POLICY[i];
+    var rowY = y + 96 + i * 80;
+    var p = smooth(clamp01((t - 20.2 - i * 0.12) / 0.45));
+    if (p <= 0) continue;
+    var ox = (1 - p) * 14;
+
+    if (i > 0) {
+      ctx.beginPath();
+      ctx.moveTo(x + 24, rowY - 18);
+      ctx.lineTo(x + w - 24, rowY - 18);
+      ctx.strokeStyle = 'rgba(150,190,235,0.06)';
+      ctx.stroke();
+    }
+
+    txt(row[0], x + 32 + ox, rowY + 24, '500 24px ' + MONO, '#c9d6e4', p);
+    txt(row[2], x + 32 + ox, rowY + 54, '400 17px ' + SANS, '#7c8ca0', p * 0.95);
+
+    var cw = 92, ch = 34, cx2 = x + w - 32 - cw, cy2 = rowY + 30;
+    rr(cx2, cy2 - ch / 2, cw, ch, 8);
+    ctx.fillStyle = rgba(row[3], 0.12 * p);
+    ctx.fill();
+    rr(cx2, cy2 - ch / 2, cw, ch, 8);
+    ctx.strokeStyle = rgba(row[3], 0.45 * p);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    txt(row[1], cx2 + cw / 2, cy2 + 1, '600 16px ' + MONO, row[3], p, 'center');
+  }
+  ctx.restore();
+}
+
+function drawClaudeCard(t) {
+  var a = env(t, 20.4, 21.2, 24.9, 25.5);
+  if (a <= 0) return;
+  var x = 900, y = 238, w = 760, h = 600;
+
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * a;
+
+  rr(x, y, w, h, 18);
+  ctx.fillStyle = '#0d151e';
+  ctx.fill();
+  rr(x, y, w, h, 18);
+  ctx.strokeStyle = 'rgba(150,190,235,0.16)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  txt('→ .claude/settings.json', x + 34, y + 42, '500 20px ' + MONO, '#8fb7ff', 1);
+  ctx.beginPath();
+  ctx.moveTo(x, y + 78);
+  ctx.lineTo(x + w, y + 78);
+  ctx.strokeStyle = 'rgba(150,190,235,0.10)';
+  ctx.stroke();
+
+  var font = '400 18px ' + MONO;
+  for (var i = 0; i < CODE_LINES.length; i++) {
+    var p = smooth(clamp01((t - 20.8 - i * 0.045) / 0.35));
+    if (p <= 0) continue;
+    var lx = x + 40;
+    var ly = y + 100 + i * 29;
+    var segs = CODE_LINES[i];
+    for (var k = 0; k < segs.length; k++) {
+      var seg = segs[k];
+      txt(seg[0], lx, ly, font, seg[1], p);
+      lx += measure(seg[0], font);
+    }
+  }
+  ctx.restore();
+
+  /* projection arrow in the gap */
+  var pa = env(t, 22.9, 23.3, 24.8, 25.3);
+  if (pa > 0) {
+    var p2 = smooth(clamp01((t - 22.9) / 0.4));
+    ctx.save();
+    ctx.globalAlpha = ctx.globalAlpha * pa;
+    ctx.strokeStyle = rgba(TEAL, 0.6);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(844, 540);
+    ctx.lineTo(844 + 46 * p2, 540);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(884 + 6 * p2, 540);
+    ctx.lineTo(876 + 6 * p2, 535);
+    ctx.lineTo(876 + 6 * p2, 545);
+    ctx.closePath();
+    ctx.fillStyle = rgba(TEAL, 0.7);
+    ctx.fill();
+    txt('投影', 868, 512, '400 13px ' + SANS, MUTED, 0.9, 'center');
+    ctx.restore();
+  }
+}
+
+/* ============================================================
+   BEAT 6 — payoff lockup
+   ============================================================ */
+var logoPeriod = { x: 1434, y: 500 };
+
+function drawMark(cx, cy, alpha) {
+  ctx.save();
+  ctx.globalAlpha = ctx.globalAlpha * alpha;
+  var n = [[0, -30], [26, 24], [-26, 24]];
+  ctx.strokeStyle = rgba(TEAL, 0.55);
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx + n[0][0], cy + n[0][1]);
+  ctx.lineTo(cx + n[1][0], cy + n[1][1]);
+  ctx.lineTo(cx + n[2][0], cy + n[2][1]);
+  ctx.closePath();
+  ctx.stroke();
+  for (var i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(cx + n[i][0], cy + n[i][1], i === 0 ? 7 : 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = i === 0 ? TEAL : '#8fa3ba';
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawPayoff(t) {
+  if (t < 25.2) return;
+
+  /* closing line morph */
+  var la = env(t, 25.5, 25.85, 26.4, 26.9);
+  if (la > 0) {
+    var lw = 560 * smooth(clamp01((t - 25.5) / 0.8));
+    ctx.save();
+    ctx.globalAlpha = ctx.globalAlpha * la;
+    ctx.strokeStyle = rgba(TEAL, 0.35);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - lw / 2, 540);
+    ctx.lineTo(W / 2 + lw / 2, 540);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  var wa = env(t, 25.85, 26.15, 98, 99);
+  if (wa <= 0) return;
+
+  var font = '650 148px ' + SANS;
+  ctx.save();
+  ctx.font = font;
+  var word = 'agentsurface';
+  var tracking = -4;
+  var widths = [];
+  var total = 0;
+  for (var i = 0; i < word.length; i++) {
+    var wch = ctx.measureText(word[i]).width;
+    widths.push(wch);
+    total += wch + tracking;
+  }
+  total -= tracking;
+  ctx.restore();
+
+  var markW = 86, gap = 30;
+  var startX = (W - (markW + gap + total)) / 2;
+  var baseY = 500;
+
+  drawMark(startX + 26, baseY, wa);
+
+  var x = startX + markW + gap;
+  for (var j = 0; j < word.length; j++) {
+    var p = smooth(clamp01((t - 25.85 - j * 0.045) / 0.5));
+    var y = baseY + (1 - p) * 34;
+    txt(word[j], x, y, font, '#eef4fa', p * wa);
+    x += widths[j] + tracking;
+  }
+  logoPeriod = { x: startX + markW + gap + total + 26, y: baseY };
+
+  /* version pill */
+  var va = env(t, 26.6, 27.0, 98, 99);
+  if (va > 0) {
+    var vw = 76, vh = 30;
+    var vx = W / 2 - vw / 2, vy = 396;
+    rr(vx, vy - vh / 2, vw, vh, 15);
+    ctx.strokeStyle = 'rgba(150,190,235,0.20)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    txt('v0.1.0', W / 2, vy + 1, '500 15px ' + MONO, '#7c8ca0', va, 'center');
+  }
+
+  /* tagline */
+  var ta = env(t, 26.6, 27.1, 98, 99);
+  txt('静态 · 可解释 · 可门禁', W / 2, 612, '400 34px ' + SANS, '#b9c6d6', ta, 'center', 'middle', 6);
+
+  /* command chips */
+  var ca = env(t, 27.0, 27.5, 98, 99);
+  if (ca > 0) {
+    var labels = ['scan', 'graph', 'policy', 'rules'];
+    var chipFont = '500 20px ' + MONO;
+    var gapC = 14, padX = 22, chH = 42;
+    var widthsC = [];
+    var totalC = 0;
+    for (var q = 0; q < labels.length; q++) {
+      var cw2 = measure(labels[q], chipFont) + padX * 2;
+      widthsC.push(cw2);
+      totalC += cw2;
+    }
+    totalC += gapC * (labels.length - 1);
+    var cx3 = (W - totalC) / 2;
+    for (var r = 0; r < labels.length; r++) {
+      var pl = smooth(clamp01((t - 27.0 - r * 0.07) / 0.4));
+      rr(cx3, 700 - chH / 2, widthsC[r], chH, 10);
+      ctx.fillStyle = 'rgba(13,21,30,0.9)';
+      ctx.fill();
+      rr(cx3, 700 - chH / 2, widthsC[r], chH, 10);
+      ctx.strokeStyle = 'rgba(150,190,235,0.16)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      txt(labels[r], cx3 + widthsC[r] / 2, 701, chipFont, '#aebccd', pl, 'center');
+      cx3 += widthsC[r] + gapC;
+    }
+  }
+
+  /* CI gate line */
+  var ga = env(t, 27.4, 27.9, 98, 99);
+  txt('CI 门禁 · exit 0 / 1 / 2', W / 2, 768, '400 20px ' + MONO, '#6f8094', ga, 'center');
+
+  /* footer */
+  var fa = env(t, 27.9, 28.4, 98, 99);
+  txt('MoonBit · Apache-2.0', W / 2, 944, '400 16px ' + SANS, '#3f4e63', fa, 'center');
+}
+
+/* ============================================================
+   SIGNAL DOT — one continuous through-line
+   ============================================================ */
+function drawSignal(t) {
+  var p = null;
+  if (t >= 0.9 && t < 2.6) {
+    var prog = clamp01((t - 0.9) / 1.5);
+    var n = Math.floor(prog * CMD.length);
+    var x = TERM.x + 72 + measure(CMD.slice(0, n), '500 34px ' + MONO) + 10;
+    var on = t < 2.4 ? (Math.floor(t * 2) % 2 === 0) : true;
+    if (on) p = { x: x + 0, y: TERM.y + 108, r: 5.5, c: TEAL, a: 1 };
+  } else if (t >= 2.6 && t < 3.6) {
+    var pr = smooth((t - 2.6) / 1.0);
+    var hp = hubPos(t);
+    p = {
+      x: lerp(TERM.x + 72 + measure(CMD, '500 34px ' + MONO) + 10, hp.x, pr),
+      y: lerp(TERM.y + 108, hp.y, pr),
+      r: lerp(5.5, 10, pr),
+      c: TEAL,
+      a: 1 - pr * 0.4
+    };
+  } else if (t >= 4.9 && t < 7.8) {
+    var ps = clamp01((t - 4.9) / 2.7);
+    p = { x: 790, y: lerp(292, 884, ps), r: 6, c: TEAL, a: 1 };
+  } else if (t >= 10.2 && t < 13.2) {
+    var po = clamp01((t - 10.2) / 3.0);
+    var ang = -Math.PI / 2 + po * Math.PI * 2;
+    var orbitR = RING.r + 38;
+    p = {
+      x: RING.cx + Math.cos(ang) * orbitR,
+      y: RING.cy + Math.sin(ang) * orbitR,
+      r: 6,
+      c: TEAL,
+      a: 1 - 0.2 * po
+    };
+  } else if (t >= 15.4 && t < 19.2) {
+    var pt = clamp01((t - 15.4) / 3.8);
+    var osc = 0.5 + 0.5 * Math.sin(pt * Math.PI * 6);
+    var pts = sampleLink(LINK_AS001);
+    var idx = Math.min(pts.length - 1, Math.max(0, Math.round(osc * (pts.length - 1))));
+    p = { x: pts[idx].x, y: pts[idx].y, r: 7, c: RED, a: 1 };
+  } else if (t >= 20.6 && t < 23.4) {
+    var pm = clamp01((t - 20.6) / 2.6) * 5;
+    var seg = Math.floor(pm);
+    var frac = pm - seg;
+    var rowY0 = 358 + seg * 80;
+    var rowY1 = 358 + Math.min(seg + 1, 5) * 80;
+    p = { x: 240, y: lerp(rowY0, rowY1, smooth(clamp01(frac * 2))), r: 4.5, c: TEAL, a: 1 };
+  } else if (t >= 26.6) {
+    var pz = smooth((t - 26.6) / 0.5);
+    p = { x: logoPeriod.x, y: logoPeriod.y, r: lerp(0, 8, pz), c: TEAL, a: 1 };
+  }
+  if (!p) return;
+  glowDot(p.x, p.y, p.r, p.c, p.a);
+}
+
+/* ============================================================
+   FRAME / TEXTURE
+   ============================================================ */
+var grainPattern = null;
+function buildGrain() {
+  var g = document.createElement('canvas');
+  g.width = 256;
+  g.height = 256;
+  var gctx = g.getContext('2d');
+  var seed = 1337;
+  function rnd() {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  for (var i = 0; i < 2600; i++) {
+    var x = Math.floor(rnd() * 256);
+    var y = Math.floor(rnd() * 256);
+    var al = 0.03 + rnd() * 0.05;
+    gctx.fillStyle = 'rgba(200,225,255,' + al.toFixed(3) + ')';
+    gctx.fillRect(x, y, 1, 1);
+  }
+  grainPattern = ctx.createPattern(g, 'repeat');
+}
+
+function drawFrameOverlays(t) {
+  /* vignette inside the stage */
+  ctx.save();
+  rr(SX, SY, SW, SH, SR);
+  ctx.clip();
+  var vg = ctx.createRadialGradient(W / 2, H / 2, 340, W / 2, H / 2, 1040);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.38)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(SX, SY, SW, SH);
+  if (grainPattern) {
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = grainPattern;
+    ctx.fillRect(SX, SY, SW, SH);
+  }
+  ctx.restore();
+
+  /* stage border */
+  rr(SX, SY, SW, SH, SR);
+  ctx.strokeStyle = 'rgba(150,190,235,0.12)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+/* ============================================================
+   MASTER TIMELINE
+   ============================================================ */
+function draw(t) {
+  drawBackdrop(t);
+
+  ctx.save();
+  rr(SX, SY, SW, SH, SR);
+  ctx.clip();
+
+  var ig = ctx.createLinearGradient(0, SY, 0, SY + SH);
+  ig.addColorStop(0, '#0c141d');
+  ig.addColorStop(0.55, '#0a1017');
+  ig.addColorStop(1, '#080d13');
+  ctx.fillStyle = ig;
+  ctx.fillRect(SX, SY, SW, SH);
+
+  ctx.save();
+  applyCamera(t);
+  drawGrid(t);
+
+  drawTerminal(t);
+  drawHub(t);
+  drawFiles(t);
+  drawStats(t);
+  drawRingEdges(t);
+  drawComponents(t);
+  drawCapNodes(t);
+  drawRingLegend(t);
+  drawRuleRail(t);
+  drawRiskLinks(t);
+  drawPolicyCard(t);
+  drawClaudeCard(t);
+  drawPayoff(t);
+
+  drawCaptions(t);
+  drawSignal(t);
+
+  ctx.restore();
+  ctx.restore();
+
+  drawFrameOverlays(t);
+}
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+buildGrain();
+draw(0);
+
+window.__promo = {
+  duration: DUR,
+  fps: FPS,
+  render: function (t) { draw(t); }
+};
+
+var params = new URLSearchParams(location.search);
+if (params.has('t')) {
+  var fixed = parseFloat(params.get('t'));
+  draw(isNaN(fixed) ? 0 : fixed);
+} else if (!params.has('render')) {
+  var t0 = performance.now();
+  var loop = function () {
+    var t = Math.min(DUR, (performance.now() - t0) / 1000);
+    draw(t);
+    if (t < DUR) requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(function () {
+    draw(params.has('t') ? (parseFloat(params.get('t')) || 0) : 0);
+    window.__promoReady = true;
+  });
+} else {
+  window.__promoReady = true;
+}
+})();
+</script>
+</body>
+</html>
